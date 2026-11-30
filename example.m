@@ -1,4 +1,6 @@
 %% Example code for Standard Model (SM) parameter estimation with SMI
+% These examples explicitly select uniform priors through MLTraining.bounds.
+% Omit options.MLTraining to use the saved TMI Gaussian default prior.
 %
 % EXAMPLE 1 - Fitting SM on fixed TE data (DKI like dataset with only two
 %             shells)
@@ -43,10 +45,10 @@ options.sigma = abs(sigma_nii.img);
 % Specify options for the fit
 options.compartments = {'IAS','EAS'}; % The order does not matter
 options.NoiseBias    = 'Rician'; % this data has Rician noise bias
-% Custom training bounds; the FW compartment is not fitted in this example.
+% Custom uniform prior; the FW compartment is not fitted in this example.
 options.MLTraining.bounds = [0.05, 1, 1, 0.1, 0, 50, 50, 0.05; 0.95, 3, 3, 1.2, 0.5, 150, 120, 0.99];
-% The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2] (If data has
-% fixed TE then the T2a and T2e priors are simply ignored)
+% The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2].
+% If TE is omitted or empty, the T2 values do not affect training signals.
 
 % Run SM fitting
 tic
@@ -98,10 +100,10 @@ options.sigma = abs(sigma_nii.img);
 options.compartments = {'IAS','EAS','FW'}; % The order does not matter
 options.D_FW = 3; % Free water diffusivity at body temperature
 options.NoiseBias    = 'None'; % the example data has ~ zero-mean noise
-% Custom training bounds: fw upper bound 0.5 instead of the default 0.2.
+% Custom uniform prior with fw upper bound 0.5.
 options.MLTraining.bounds = [0.05, 1, 1, 0.1, 0, 50, 50, 0.05; 0.95, 3, 3, 1.2, 0.5, 150, 120, 0.99];
-% The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2] (If data has
-% fixed TE then the T2a and T2e priors are simply ignored)
+% The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2].
+% If TE is omitted or empty, the T2 values do not affect training signals.
 
 % Run SM fitting
 tic
@@ -151,10 +153,10 @@ options.sigma = abs(sigma_nii.img);
 options.compartments = {'IAS','EAS','FW'}; % The order does not matter
 options.D_FW = 3; % Free water diffusivity at body temperature
 options.NoiseBias    = 'None'; % the example data has ~ zero-mean noise
-% Custom training bounds: fw upper bound 1 instead of the default 0.2.
+% Custom uniform prior with fw upper bound 1.
 options.MLTraining.bounds = [0.05   1      1      0.1      0       50    50    0.05;0.95   3      3      1.2      1    150   120    0.99];
-% The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2] (If data has
-% fixed TE then the T2a and T2e priors are simply ignored)
+% The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2].
+% If TE is omitted or empty, the T2 values do not affect training signals.
 options.RotInv_Lmax=2;
 
 % Run SM fitting
@@ -214,9 +216,10 @@ options.mask(:,:,[1:(Slice_keep-1) (Slice_keep+1):Nslices]) = 0;
 options.compartments = {'IAS','EAS','FW'}; % The order does not matter
 options.D_FW = 3; % Free water diffusivity at body temperature
 options.NoiseBias    = 'None'; % the example data has ~ zero-mean noise
-% Custom training bounds: fw upper bound 0.5 instead of the default 0.2.
+% Custom uniform prior with fw upper bound 0.5.
 options.MLTraining.bounds = [0.05, 1, 1, 0.1, 0, 50, 50, 0.05; 0.95, 3, 3, 1.2, 0.5, 150, 120, 0.99];
-% The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2] (If data has fixed TE then the T2a and T2e priors are simply ignored)
+% The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2].
+% If TE is omitted or empty, the T2 values do not affect training signals.
 
 % Fit fODF
 options.flag_fit_fODF = 1;
