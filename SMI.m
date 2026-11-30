@@ -10,7 +10,12 @@ classdef SMI
     %       - dwi (4D array: [nx x ny x nz x N]) with diffusion-weighted data
     %       - b [1 x N] array with b-values
     %       - dirs [3 x N] array with b-vectors
-    %       - sigma (3D array: [nx x ny x nz]) with the noise map
+    %
+    % Recommended optional input:
+    %       - options.sigma (3D array: [nx x ny x nz]) with the noise map
+    %         If omitted or empty, a fallback estimate is computed from
+    %         repeated low-b images (b < 0.1 ms/um^2), restricted to the
+    %         shortest TE when TE is supplied. See Noise level below.
     %
     % Outputs:
     %       [out] = SMI.fit(dwi,options);
@@ -95,17 +100,22 @@ classdef SMI
     % options.beta
     % options.TE
     %
-    % % % Select compartments (FW can be removed)
-    % options.compartments = {'IAS','EAS','FW'};
+    % % % Select compartments (default is IAS + EAS)
+    % options.compartments = {'IAS','EAS'};
+    % Add free water explicitly with {'IAS','EAS','FW'}.
     %
     % % % Bounds for training data sampled from a uniform distribution       
-    % options.MLTraining.Ntraining is the number of training samples (default is 40000)
+    % options.MLTraining.Ntraining is the number of training samples:
+    % default is 100,000 for fixed TE and 200,000 for variable TE.
     % lb_training = options.MLTraining.bounds % [2 x 8] array of lower and upper bounds
     % 
     % The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2] (If data has
     % fixed TE then the T2a and T2e priors are simply ignored)
     %
-    % default is options.MLTraining.bounds = [0.05, 1, 1, 0.1, 0, 50, 50, 0.05; 0.95, 3, 3, 1.2, 0.5, 150, 120, 0.99];
+    % default is options.MLTraining.bounds = [0.05, 1, 1, 0.1, 0, 50, 50, 0.05; 0.95, 3, 3, 1.2, 0.2, 150, 120, 0.99];
+    % The primary training upper bound for fw is 0.2. When FW is enabled,
+    % a second fit uses wider fraction priors (fw up to 1) for high-CSF
+    % voxels and outliers; 0.2 is not a hard limit on the output fw.
     %
     % If options.MLTraining does not exist then the training data is generated with the default options
     %
@@ -124,8 +134,12 @@ classdef SMI
     %                     the DWI before the spherical harmonics fitting
     %
     % % % Noise level
-    % options.sigma contains a 3D array with the noise level, this can be
-    % computed using MPPCA (see github documentation for more details)
+    % options.sigma is optional but recommended: a 3D noise standard
+    % deviation map in the same signal units as dwi. It can be computed
+    % using MPPCA (see github documentation for more details).
+    % If omitted or empty, SMI uses patch-based estimation and smoothing
+    % on repeated low-b images (b < 0.1 ms/um^2), at the shortest supplied
+    % TE. Supply a noise map if suitable repetitions are unavailable.
     %
     % Free water compartment
     % options.D_FW this diffusivity is by default fixed at 3
@@ -242,7 +256,7 @@ classdef SMI
             end
 
 
-            % Grab compartments data from options (default is IAS + EAS + FW)
+            % Grab compartments data from options (default is IAS + EAS)
             flag_compartments=[0 0 0 0];
             if ~isfield(options,'compartments')
                 flag_compartments=[1 1 0 0]; % Default is 2 compartments
