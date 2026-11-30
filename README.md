@@ -1,7 +1,7 @@
 # Standard Model Imaging (SMI) toolbox
 [This MATLAB toolbox](https://github.com/NYU-DiffusionMRI/SMI/blob/master/SMI.m) contains all necessary functions for parameter estimation of the Standard Model (SM) of diffusion in white matter[^note]. Check [our recent paper](https://arxiv.org/pdf/2202.02399.pdf) for details on this implementation and on the Standard Model in general. Below we provide instructions on how to run the toolbox. See the '[example.m](https://github.com/NYU-DiffusionMRI/SMI/blob/master/example.m)' script that performs the parameter estimation in an [example dataset](https://cai2r.net/resources/standard-model-of-diffusion-in-white-matter-the-smi-toolbox/).
 
-For a python implementation of SMI check our [TMI package here](https://nyu-diffusionmri.github.io/DESIGNER-v2/docs/TMI).
+A Python implementation of SMI is available in the [TMI (Tissue Microstructure Imaging) package](https://nyu-diffusionmri.github.io/DESIGNER-v2/docs/TMI), part of DESIGNER-v2. See the [Python SMI documentation](https://nyu-diffusionmri.github.io/DESIGNER-v2/docs/TMI/SMI/) for usage. The options and defaults below describe this MATLAB toolbox.
 
 <br>
 
@@ -32,10 +32,10 @@ _Note that this model does not apply to gray matter, where exchange and the pres
 ## SMI input data
 
 
-### Minimal requrements for linear tensor encoding (LTE)
+### Minimal requirements for linear tensor encoding (LTE)
 - This implementation of the SM supports as input a 4D array [nx x ny x nz x N] of diffusion-weighted data, meaning a 3D spatial arrangement of voxels with N diffusion measurements arranged along 4th dimention.
 - Protocol files (FSL format) are needed: a b-value (.bval) file, a [1 x N] vector, and a directions file (.bvec), a [3 x N] array.
-- A noise map, this must be a 3D array of size [nx x ny x nz]. This can be previously estimated using MPPCA, see [this Matlab implementation](https://github.com/NYU-DiffusionMRI/mppca_denoise). 
+- A noise standard deviation map (`options.sigma`) is optional but strongly recommended. It must be a 3D array of size [nx x ny x nz] in the same signal units as the diffusion data. It can be estimated using [MPPCA](https://github.com/NYU-DiffusionMRI/mppca_denoise). If omitted or empty, SMI estimates it from repeated low-b images as described under [Recommended usage](#recommended-usage).
 
 _On the b-value units:_ We recommend microstructural units [milliseconds / (squared micrometers)].
 Note that typical scanner units are b=1000 [seconds / (squared millimeters)] which equal 1 [milliseconds / (squared micrometers)], thus to convert from scanner units to microstructural units one should divide by 1000. 
@@ -72,10 +72,29 @@ We recommend using the default options but the code provides users with some fle
 Recommended inputs:
 - Diffusion data (4D array) + protocol information + mask (binary 3D array) + noise map (3D array).
   - If a mask is not provided the fit will be performed in all voxels present in the first 3 dimensions of the 4D array.
-  - If a noise map is not provided (not recommended), it will be estimated using the repetitions of the non-diffusion-weighted images.
+  - If `options.sigma` is omitted or empty, SMI estimates the noise using a patch-based estimator followed by spatial smoothing on repeated low-b images (`b < 0.1 ms/um^2`, equivalent to `100 s/mm^2`). When TE is supplied, only images at the shortest TE are used. This fallback is not recommended; provide a noise map if suitable repetitions are unavailable.
   - We recommend preprocessing your raw data with [DESIGNER](https://github.com/NYU-DiffusionMRI/DESIGNER) before doing SM estimation. DESIGNER outputs a robust noise estimation, otherwise [MPPCA](https://github.com/NYU-DiffusionMRI/mppca_denoise) can be used to robustly estimate the noise level.
 
-- The current SMI implementation is written in Matlab, future work may translate it to other languages.
+### MATLAB defaults
+
+| Setting | Default |
+| --- | --- |
+| `options.compartments` | `{'IAS','EAS'}`; add `'FW'` explicitly to fit free water |
+| `options.MLTraining.Ntraining` | 100,000 for fixed TE; 200,000 for variable TE |
+| Primary training bounds for `fw` | 0 to 0.2 |
+| `options.sigma` | Optional, with fallback estimation as described above |
+
+Fixed TE includes an omitted or empty `options.TE`, or a single unique TE across measurements. The default training bounds are:
+
+```matlab
+% Columns: [f, Da, Depar, Deperp, fw, T2a, T2e, p2]
+options.MLTraining.bounds = [0.05, 1, 1, 0.1,   0,  50,  50, 0.05; ...
+                            0.95, 3, 3, 1.2, 0.2, 150, 120, 0.99];
+```
+
+The T2 bounds are ignored for fixed-TE data. Fractions are sampled jointly subject to `f + fw < 1`, before `fw` is set to zero for an IAS + EAS fit; changing the `fw` training bounds can therefore also change the sampled `f` distribution.
+
+When FW is enabled, SMI also performs a second fit with wider fraction priors (`fw` up to 1), using it for voxels whose second-fit `fw` exceeds `options.WM_fw_threshold` (default 0.2) or whose primary-fit `f` exceeds 0.999. Thus, the primary training bound of 0.2 is not a hard limit on the output free-water fraction. The examples below and in `example.m` explicitly set custom bounds that can differ from these defaults.
 
 <br>
 
@@ -125,8 +144,9 @@ options.mask  = logical(mask);
 options.sigma = sigma;
 
 % Specify options for the fit
-options.compartments = {'IAS','EAS','FW'}; % The order does not matter
+options.compartments = {'IAS','EAS','FW'}; % Explicitly add FW to the IAS + EAS default
 options.NoiseBias    = 'Rician'; % use 'None' for zero-mean noise
+% Custom training bounds: fw upper bound 0.5 instead of the default 0.2
 options.MLTraining.bounds = [0.05, 1, 1, 0.1, 0, 50, 50, 0.05; 0.95, 3, 3, 1.2, 0.5, 150, 120, 0.99];
 % The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2] (If data has
 % fixed TE then the T2a and T2e priors are simply ignored)
@@ -144,7 +164,11 @@ Then, the SM parameters are estimated from the rotational invariants of the sign
 
 For typical SNR values found in clinical dMRI experiments, the optimal regression, i.e. minimizing MSE of the training data, can be achieved already by a cubic polynomial, as it  captures all relevant degrees of freedom in the data represented by the set of rotational invariants.
 
+### Prior distributions and parameter sensitivity
 
+The parameter distributions used to generate the training data act as priors in Bayesian estimation. As measurement information decreases, MSE-minimizing estimates rely increasingly on these priors and, in the limit of vanishing information, approach their mean values. This gradual shift toward the prior mean is a well-studied feature of Bayesian estimation (see [Gelman et al., *Bayesian Data Analysis*, 3rd ed., Section 2.5](https://sites.stat.columbia.edu/gelman/book/BDA3.pdf)); it is a continuous effect rather than an on/off transition at a particular SNR. This behavior is described analytically for polynomial regressions in [Coelho, Fieremans and Novikov, *How do we know we measure tissue parameters, not the prior?*, ISMRM 2021, abstract 0397](https://cds.ismrm.org/protected/21MProceedings/PDFfiles/0397.html). What constitutes low SNR depends on both the experimental acquisition and the parameter or parameter combination being estimated; no single image-SNR threshold applies to all parameters. Changes in some parameter combinations produce signal differences that can be distinguished from noise, whereas others have little effect on the signal and are therefore more strongly influenced by the prior. Conventional two-shell acquisitions (e.g. b = 1000 and 2000 s/mm²) generally constrain the axonal fraction `f` and fODF anisotropy `p2` better than the compartment diffusivities, as discussed by [Liao et al. (2024)](https://doi.org/10.1162/imag_a_00102). Diffusivity estimates can thus remain strongly influenced by the prior at conventional SNR levels where `f` and `p2` are robust.
+
+For reduced datasets, such as two-shell acquisitions, narrower, biologically plausible priors may help detect group differences by reducing estimation variance, provided they preserve sensitivity to the differences of interest; see [Liao et al. (2024)](https://doi.org/10.1162/imag_a_00102). This reflects a bias-variance trade-off. It is crucial to use the same priors across groups, ensure that they cover plausible values in both groups, and assess the robustness of the findings to prior choices through simulations matched to the acquisition and SNR.
 
 ## Some advanced usage options
 The code provides some additional flexibility:
