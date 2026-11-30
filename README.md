@@ -86,7 +86,7 @@ Recommended inputs:
 
 When `options.MLTraining` is absent, SMI loads the saved Gaussian training distribution from the `priors` folder alongside `SMI.m`, independently of the current working directory. Keep this folder with the toolbox. These are the same files used by the Python TMI command-line tool, with columns `[f, Da, Depar, Deperp, fw, T2a, T2e, p2, p4]`. The noFW file has `fw = 0`. The T2 columns are retained: when TE is omitted or empty, no relaxation weighting is applied; when TE is supplied, including a constant TE, the training signals include the stored T2 values. T2 maps are output only for variable TE. Fixed TE includes an omitted or empty `options.TE`, or a single unique TE across measurements.
 
-The saved priors support `options.RotInv_Lmax` values 0, 2, and 4. To use order 6, supply custom training bounds or a custom prior containing `p6`. The files are loaded as stored to reproduce TMI's training distribution. In particular, the Gaussian FW prior is not restricted to `fw <= 0.2`; see [prior provenance and contents](priors/README.md) for details of the saved samples.
+The saved priors support `options.RotInv_Lmax` values 0, 2, and 4. To use order 6, supply custom training bounds or a custom prior containing `p6`. The files are loaded as stored to reproduce TMI's training distribution. In particular, the Gaussian FW prior is not restricted to `fw <= 0.2`; see [saved prior files and contents](priors/README.md) for details of the saved samples.
 
 To reproduce the former bounded-uniform default, explicitly set:
 
@@ -189,8 +189,8 @@ so their means and widths can differ from those of the underlying Gaussians.
 The joint panels show the fraction constraint and the relationship between
 `p2` and `p4`. These are the primary training priors; the second fit for
 high-free-water voxels uses wider fraction priors as described above.
-See [sampling parameters and reproduction instructions](priors/README.md)
-or download the [SVG figure](priors/smi_gaussian_priors.svg).
+Download the [saved prior files](priors/README.md)
+or the [SVG figure](priors/smi_gaussian_priors.svg).
 
 ## Some advanced usage options
 The code provides some additional flexibility:
