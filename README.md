@@ -80,11 +80,15 @@ Recommended inputs:
 | Setting | Default |
 | --- | --- |
 | `options.compartments` | `{'IAS','EAS'}`; add `'FW'` explicitly to fit free water |
-| `options.MLTraining.Ntraining` | 100,000 for fixed TE; 200,000 for variable TE |
-| Primary training bounds for `fw` | 0 to 0.2 |
+| Training prior | Saved TMI Gaussian prior: `SMI_Gaussian_noFWPrior.mat` for IAS + EAS, or `SMI_Gaussian_wFWPrior.mat` when FW is enabled |
+| Training samples | 100,000 for both fixed and variable TE, taken directly from the selected file |
 | `options.sigma` | Optional, with fallback estimation as described above |
 
-Fixed TE includes an omitted or empty `options.TE`, or a single unique TE across measurements. The default training bounds are:
+When `options.MLTraining` is absent, SMI loads the saved Gaussian training distribution from the `priors` folder alongside `SMI.m`, independently of the current working directory. Keep this folder with the toolbox. These are the same files used by the Python TMI command-line tool, with columns `[f, Da, Depar, Deperp, fw, T2a, T2e, p2, p4]`. The noFW file has `fw = 0`. The T2 columns are retained: when TE is omitted or empty, no relaxation weighting is applied; when TE is supplied, including a constant TE, the training signals include the stored T2 values. T2 maps are output only for variable TE. Fixed TE includes an omitted or empty `options.TE`, or a single unique TE across measurements.
+
+The saved priors support `options.RotInv_Lmax` values 0, 2, and 4. To use order 6, supply custom training bounds or a custom prior containing `p6`. The files are loaded as stored to reproduce TMI's training distribution. In particular, the Gaussian FW prior is not restricted to `fw <= 0.2`; see [prior provenance and contents](priors/README.md) for details of the saved samples.
+
+To reproduce the former bounded-uniform default, explicitly set:
 
 ```matlab
 % Columns: [f, Da, Depar, Deperp, fw, T2a, T2e, p2]
@@ -92,9 +96,9 @@ options.MLTraining.bounds = [0.05, 1, 1, 0.1,   0,  50,  50, 0.05; ...
                             0.95, 3, 3, 1.2, 0.2, 150, 120, 0.99];
 ```
 
-The T2 bounds are ignored for fixed-TE data. Fractions are sampled jointly subject to `f + fw < 1`, before `fw` is set to zero for an IAS + EAS fit; changing the `fw` training bounds can therefore also change the sampled `f` distribution.
+Setting `options.MLTraining.bounds` selects uniform sampling instead of the saved Gaussian prior. In this mode, `options.MLTraining.Ntraining` defaults to 100,000 for fixed TE and 200,000 for variable TE, and can be overridden. Fractions are sampled jointly subject to `f + fw < 1`, before `fw` is set to zero for an IAS + EAS fit; changing the uniform `fw` bounds can therefore also change the sampled `f` distribution. These bounds do not describe the saved Gaussian prior. Existing custom sampled priors remain supported via `options.MLTraining.prior` with `options.MLTraining.bounds = NaN`; the saved nine-column arrays can be supplied directly for either fixed or variable TE. Legacy fixed-TE arrays with six to eight columns omit T2a and T2e; these columns are inserted with placeholder values. Variable-TE arrays must include the T2 columns.
 
-When FW is enabled, SMI also performs a second fit with wider fraction priors (`fw` up to 1), using it for voxels whose second-fit `fw` exceeds `options.WM_fw_threshold` (default 0.2) or whose primary-fit `f` exceeds 0.999. Thus, the primary training bound of 0.2 is not a hard limit on the output free-water fraction. The examples below and in `example.m` explicitly set custom bounds that can differ from these defaults.
+When FW is enabled, SMI also performs a second fit with wider fraction priors (`fw` up to 1), using it for voxels whose second-fit `fw` exceeds `options.WM_fw_threshold` (default 0.2) or whose primary-fit `f` exceeds 0.999. The threshold controls which fit is used; it is not a bound on the primary Gaussian prior or the output free-water fraction. The advanced example below and the examples in `example.m` explicitly select custom uniform priors; omit `options.MLTraining` to use the Gaussian default.
 
 <br>
 
@@ -146,10 +150,10 @@ options.sigma = sigma;
 % Specify options for the fit
 options.compartments = {'IAS','EAS','FW'}; % Explicitly add FW to the IAS + EAS default
 options.NoiseBias    = 'Rician'; % use 'None' for zero-mean noise
-% Custom training bounds: fw upper bound 0.5 instead of the default 0.2
+% Select a custom uniform prior instead of the saved Gaussian default
 options.MLTraining.bounds = [0.05, 1, 1, 0.1, 0, 50, 50, 0.05; 0.95, 3, 3, 1.2, 0.5, 150, 120, 0.99];
-% The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2] (If data has
-% fixed TE then the T2a and T2e priors are simply ignored)
+% The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2].
+% If TE is omitted or empty, the T2 values do not affect training signals.
 
 % Run SM fitting (dwi is a 4D array)
 [out] = SMI.fit(dwi,options);
@@ -169,6 +173,24 @@ For typical SNR values found in clinical dMRI experiments, the optimal regressio
 The parameter distributions used to generate the training data act as priors in Bayesian estimation. As measurement information decreases, MSE-minimizing estimates rely increasingly on these priors and, in the limit of vanishing information, approach their mean values. This gradual shift toward the prior mean is a well-studied feature of Bayesian estimation (see [Gelman et al., *Bayesian Data Analysis*, 3rd ed., Section 2.5](https://sites.stat.columbia.edu/gelman/book/BDA3.pdf)); it is a continuous effect rather than an on/off transition at a particular SNR. This behavior is described analytically for polynomial regressions in [Coelho, Fieremans and Novikov, *How do we know we measure tissue parameters, not the prior?*, ISMRM 2021, abstract 0397](https://cds.ismrm.org/protected/21MProceedings/PDFfiles/0397.html). What constitutes low SNR depends on both the experimental acquisition and the parameter or parameter combination being estimated; no single image-SNR threshold applies to all parameters. Changes in some parameter combinations produce signal differences that can be distinguished from noise, whereas others have little effect on the signal and are therefore more strongly influenced by the prior. Conventional two-shell acquisitions (e.g. b = 1000 and 2000 s/mm²) generally constrain the axonal fraction `f` and fODF anisotropy `p2` better than the compartment diffusivities, as discussed by [Liao et al. (2024)](https://doi.org/10.1162/imag_a_00102). Diffusivity estimates can thus remain strongly influenced by the prior at conventional SNR levels where `f` and `p2` are robust.
 
 For reduced datasets, such as two-shell acquisitions, narrower, biologically plausible priors may help detect group differences by reducing estimation variance, provided they preserve sensitivity to the differences of interest; see [Liao et al. (2024)](https://doi.org/10.1162/imag_a_00102). This reflects a bias-variance trade-off. It is crucial to use the same priors across groups, ensure that they cover plausible values in both groups, and assess the robustness of the findings to prior choices through simulations matched to the acquisition and SNR.
+
+### Default training distributions
+
+The default `.mat` files each contain 100,000 samples. Gaussian draws are
+truncated to parameter-specific bounds, and the FW prior additionally
+conditions the fraction pair on `f + fw <= 1`. The extra-axonal fraction is
+`1 - f - fw`; the noFW prior sets `fw = 0`. The ODF invariants follow
+`p4 = U * 0.9 * p2`, where `U` is uniform on `[0, 1]`.
+
+![Default SMI training distributions for IAS + EAS and IAS + EAS + FW, including joint fraction and ODF-invariant distributions](priors/smi_gaussian_priors.png)
+
+The histograms show the actual saved samples after the sampling constraints,
+so their means and widths can differ from those of the underlying Gaussians.
+The joint panels show the fraction constraint and the relationship between
+`p2` and `p4`. These are the primary training priors; the second fit for
+high-free-water voxels uses wider fraction priors as described above.
+See [sampling parameters and reproduction instructions](priors/README.md)
+or download the [SVG figure](priors/smi_gaussian_priors.svg).
 
 ## Some advanced usage options
 The code provides some additional flexibility:

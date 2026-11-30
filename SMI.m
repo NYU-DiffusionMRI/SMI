@@ -104,20 +104,33 @@ classdef SMI
     % options.compartments = {'IAS','EAS'};
     % Add free water explicitly with {'IAS','EAS','FW'}.
     %
-    % % % Bounds for training data sampled from a uniform distribution       
-    % options.MLTraining.Ntraining is the number of training samples:
-    % default is 100,000 for fixed TE and 200,000 for variable TE.
-    % lb_training = options.MLTraining.bounds % [2 x 8] array of lower and upper bounds
-    % 
-    % The order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2] (If data has
-    % fixed TE then the T2a and T2e priors are simply ignored)
+    % % % Training prior
+    % If options.MLTraining is absent, load the saved TMI Gaussian prior
+    % from the priors folder next to SMI.m. The noFW or wFW file is selected
+    % according to options.compartments. Both contain 100,000 samples and
+    % columns [f, Da, Depar, Deperp, fw, T2a, T2e, p2, p4]. These files
+    % support RotInv_Lmax = 0, 2, or 4 and fixed or variable TE.
     %
-    % default is options.MLTraining.bounds = [0.05, 1, 1, 0.1, 0, 50, 50, 0.05; 0.95, 3, 3, 1.2, 0.2, 150, 120, 0.99];
-    % The primary training upper bound for fw is 0.2. When FW is enabled,
+    % Set options.MLTraining.bounds to select uniform sampling instead:
+    % a [2 x 8] array of lower and upper bounds. In this mode only,
+    % options.MLTraining.Ntraining defaults to 100,000 for fixed TE and
+    % 200,000 for variable TE.
+    % 
+    % The bounds order is: [f, Da, Depar, Deperp, fw, T2a, T2e, p2].
+    % If TE is omitted or empty, the T2 values do not affect training signals.
+    %
+    % To reproduce the former uniform default, set:
+    % options.MLTraining.bounds = [0.05, 1, 1, 0.1, 0, 50, 50, 0.05; 0.95, 3, 3, 1.2, 0.2, 150, 120, 0.99];
+    % These bounds do not apply to the saved Gaussian prior. When FW is enabled,
     % a second fit uses wider fraction priors (fw up to 1) for high-CSF
     % voxels and outliers; 0.2 is not a hard limit on the output fw.
     %
-    % If options.MLTraining does not exist then the training data is generated with the default options
+    % Custom sampled priors remain supported through MLTraining.prior with
+    % MLTraining.bounds = NaN. Saved 9-column priors can be supplied directly
+    % for fixed or variable TE. Legacy fixed-TE priors with 6 to 8 columns
+    % omit T2a and T2e; those columns are inserted with placeholder values.
+    % Variable-TE priors must include T2a and T2e. RotInv_Lmax = 6
+    % requires custom bounds or a custom prior containing p6.
     %
     % options.Nlevels divides the range of noise levels into Nlevels. This
     % performs a separate regression for each noise level and applies to each
@@ -324,34 +337,16 @@ classdef SMI
             end
 
 
-            default_priors = [0.05, 1, 1, 0.1,   0,  50,  50, 0.05 ; ...
-                              0.95, 3, 3, 1.2, 0.2, 150, 120, 0.99];
             % Generate or read priors
+            default_prior_file = '';
             if ~isfield(options,'MLTraining')
-                if fit_T2
-                    Ntraining = 2e5;
-                else
-                    Ntraining = 1e5;
-                end                
-                lb_training = default_priors(1,:);
-                ub_training = default_priors(2,:);
-                Lmax_training=6;
-                [f,Da,Depar,Deperp,f_FW,T2a,T2e,p2,plm_train] = SMI.Get_uniformly_distributed_SM_prior(Ntraining,lb_training,ub_training,Lmax_training);
-                if RotInv_Lmax==0 || RotInv_Lmax==2
-                    prior=[f,Da,Depar,Deperp,f_FW,T2a,T2e,p2];
-                elseif RotInv_Lmax==4
-                    p4=sqrt(sum(plm_train(:,6:14).^2,2));
-                    prior=[f,Da,Depar,Deperp,f_FW,T2a,T2e,p2,p4];
-                elseif RotInv_Lmax==6
-                    p4=sqrt(sum(plm_train(:,6:14).^2,2));
-                    p6=sqrt(sum(plm_train(:,15:27).^2,2));
-                    prior=[f,Da,Depar,Deperp,f_FW,T2a,T2e,p2,p4,p6];
-                end
+                [prior,default_prior_file] = SMI.LoadDefaultPrior(flag_compartments(3),RotInv_Lmax);
                 flag_user_input_training_data = 0;
             elseif any(any(isnan(options.MLTraining.bounds)))&&isfield(options.MLTraining,'prior')
                 prior = options.MLTraining.prior;
-                if ~fit_T2
-                    % Add fake T2s (will be ignored since TE is fixed and T2 will not be estimated)
+                if ~fit_T2 && size(prior,2)<9
+                    % Legacy fixed-TE inputs omit T2; full saved priors keep
+                    % their T2 columns, which are used if a TE is supplied.
                     Ntraining = size(prior,1);
                     prior=[prior(:,1:5), 100*ones(Ntraining,2), prior(:,6:end)];
                 end
@@ -367,13 +362,8 @@ classdef SMI
                     Ntraining = options.MLTraining.Ntraining;
                 end
                 Lmax_training=6;
-                if ~isfield(options,'MLTraining')
-                    lb_training = default_priors(1,:);
-                    ub_training = default_priors(2,:);
-                else
-                    lb_training = options.MLTraining.bounds(1,:);
-                    ub_training = options.MLTraining.bounds(2,:);
-                end
+                lb_training = options.MLTraining.bounds(1,:);
+                ub_training = options.MLTraining.bounds(2,:);
                 [f,Da,Depar,Deperp,f_FW,T2a,T2e,p2,plm_train] = SMI.Get_uniformly_distributed_SM_prior(Ntraining,lb_training,ub_training,Lmax_training);
                 if RotInv_Lmax==0 || RotInv_Lmax==2
                     prior=[f,Da,Depar,Deperp,f_FW,T2a,T2e,p2];
@@ -387,6 +377,8 @@ classdef SMI
                 end
                 flag_user_input_training_data = 0;
             end
+            % Use the actual row count for fitting, the wide-FW pass, and logs.
+            Ntraining = size(prior,1);
 
             if (RotInv_Lmax==2&&size(prior,2)<8)||(RotInv_Lmax==4&&size(prior,2)<9)||(RotInv_Lmax==6&&size(prior,2)<10)
                 error('Inconsistency between desired Lmax for ML fitting and prior distribution')
@@ -567,7 +559,9 @@ classdef SMI
                 file_log = [file_log sprintf(['- Final shells TE: ',repmat('%.1f ',1,Nshells),' \n'],out.shells(4,:))];
             end
             file_log = [file_log sprintf('- Training samples: %d (for [ f, Da, Depar, Deperp, f_w, T2a, T2e, p2])\n',Ntraining)];
-            if ~flag_user_input_training_data
+            if ~isempty(default_prior_file)
+                file_log = [file_log sprintf('- Training prior: saved TMI Gaussian distribution (%s)\n',default_prior_file)];
+            elseif ~flag_user_input_training_data
                 file_log = [file_log sprintf(['- Lower bounds for training (uniform distribution):  ',repmat('%.2f  ',1,length(lb_training)),' \n'],lb_training)];
                 file_log = [file_log sprintf(['- Upper bounds for training (uniform distribution):  ',repmat('%.2f  ',1,length(ub_training)),' \n'],ub_training)];
             else
@@ -581,6 +575,37 @@ classdef SMI
             fid = fopen(fullfile(path_log,filename_log),'wt');
             fprintf(fid, file_log);
             fclose(fid);
+        end
+        % =================================================================
+        function [prior,prior_file] = LoadDefaultPrior(include_FW,RotInv_Lmax)
+            % Load the exact saved distribution used by the TMI CLI.
+            % Columns: [f, Da, Depar, Deperp, fw, T2a, T2e, p2, p4].
+            % Keep the T2 columns: supplied TEs enter the forward model even
+            % when TE is constant. With omitted/empty TE there is no T2 weighting.
+            if ~ismember(RotInv_Lmax,[0 2 4])
+                error('SMI:DefaultPriorOrder', ...
+                    ['The saved TMI Gaussian priors support RotInv_Lmax = 0, 2, or 4. ' ...
+                     'For RotInv_Lmax = 6, supply MLTraining.bounds or a custom prior containing p6.'])
+            end
+            if include_FW
+                prior_file = 'SMI_Gaussian_wFWPrior.mat';
+            else
+                prior_file = 'SMI_Gaussian_noFWPrior.mat';
+            end
+            prior_path = fullfile(fileparts(mfilename('fullpath')),'priors',prior_file);
+            if ~isfile(prior_path)
+                error('SMI:MissingDefaultPrior', ...
+                    'Missing saved training prior: %s. Keep the priors folder alongside SMI.m.',prior_path)
+            end
+            saved = load(prior_path,'prior');
+            if ~isfield(saved,'prior') || ~isnumeric(saved.prior) || ...
+                    ~ismatrix(saved.prior) || size(saved.prior,2)~=9 || ...
+                    isempty(saved.prior) || ~isreal(saved.prior) || ...
+                    any(~isfinite(saved.prior(:)))
+                error('SMI:InvalidDefaultPrior', ...
+                    'The saved prior must contain a finite real N-by-9 numeric array named prior: %s',prior_path)
+            end
+            prior = saved.prior;
         end
         % =================================================================
         function [plm,pl] = get_plm_from_S_and_kernel(dwi_norm,Lmax,kernel,mask,b,beta,TE,dirs,CS_phase,D_FW)
