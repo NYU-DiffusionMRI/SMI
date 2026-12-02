@@ -1,7 +1,11 @@
 # Standard Model Imaging (SMI) toolbox
+
+> [!IMPORTANT]
+> **Maintenance notice:** This MATLAB version will no longer be maintained after December 31, 2026. We recommend using the [Python implementation of SMI in TMI](https://nyu-diffusionmri.github.io/DESIGNER-v2/docs/TMI/SMI/), part of [DESIGNER-v2](https://github.com/NYU-DiffusionMRI/DESIGNER-v2). DESIGNER-v2, including TMI, is also available as a [Docker image](https://hub.docker.com/r/nyudiffusionmri/designer2/); see the [Docker installation instructions](https://nyu-diffusionmri.github.io/DESIGNER-v2/docs/designer/installation/#running-designer-v2-using-docker-most-convenient).
+
 [This MATLAB toolbox](https://github.com/NYU-DiffusionMRI/SMI/blob/master/SMI.m) contains all necessary functions for parameter estimation of the Standard Model (SM) of diffusion in white matter[^note]. Check [our recent paper](https://arxiv.org/pdf/2202.02399.pdf) for details on this implementation and on the Standard Model in general. Below we provide instructions on how to run the toolbox. See the '[example.m](https://github.com/NYU-DiffusionMRI/SMI/blob/master/example.m)' script that performs the parameter estimation in an [example dataset](https://cai2r.net/resources/standard-model-of-diffusion-in-white-matter-the-smi-toolbox/).
 
-A Python implementation of SMI is available in the [TMI (Tissue Microstructure Imaging) package](https://nyu-diffusionmri.github.io/DESIGNER-v2/docs/TMI), part of DESIGNER-v2. See the [Python SMI documentation](https://nyu-diffusionmri.github.io/DESIGNER-v2/docs/TMI/SMI/) for usage. The options and defaults below describe this MATLAB toolbox.
+The options and defaults below describe this MATLAB toolbox.
 
 <br>
 
